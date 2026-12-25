@@ -43,8 +43,9 @@ def template(kind):
 
 def _csv(data):
     content = data.decode("utf-8-sig")
-    header = next((s for s in content.split("\n", 10002) if s.strip()), "")
-    delimiter = ";" if header.count(";") > header.count(",") else ","
+    header = next((s for s in io.StringIO(content) if s.strip()), "")
+    outside = re.sub(r'"(?:[^"]|"")*"', "", header)
+    delimiter = ";" if outside.count(";") > outside.count(",") else ","
     reader = csv.reader(io.StringIO(content, newline=""), delimiter=delimiter, strict=True)
     width = None
     while True:
@@ -94,6 +95,8 @@ def _inspect(archive):
             nodes += 1
             if nodes > 350000 or node.get("TargetMode", "").lower() == "external":
                 raise UserError("Workbook is too complex or contains external links.")
+            if node.tag.endswith("}f"):
+                raise UserError("Remove worksheet formulas before uploading.")
             if node.tag.endswith("}c"):
                 match = re.fullmatch(r"([A-Z]{1,3})([1-9]\d{0,4})", node.get("r", ""))
                 if (not match or column_index_from_string(match[1]) > 64
@@ -108,6 +111,9 @@ def _inspect(archive):
 
 
 def _xlsx(data):
+    # Bound allocation before ZipFile constructs its central directory.
+    if data.count(b"PK\x01\x02") > 128:
+        raise UserError("Too many workbook parts.")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         path = _inspect(archive)
         # Retain the exact XML lexeme for rejected numeric cells.

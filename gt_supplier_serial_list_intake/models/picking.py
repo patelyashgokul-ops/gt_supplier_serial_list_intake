@@ -34,7 +34,10 @@ class Picking(models.Model):
     def _gt_lock(self):
         self.ensure_one()
         self.check_access("read")
-        self.env.cr.execute("SELECT id FROM stock_picking WHERE id = %s FOR NO KEY UPDATE NOWAIT", [self.id], log_exceptions=False)
+        # Compatible with the key-share locks from concurrent wizard foreign keys.
+        self.env.cr.execute(
+            "SELECT id FROM stock_picking WHERE id = %s FOR NO KEY UPDATE NOWAIT",
+            [self.id], log_exceptions=False)
         if not self.env.cr.fetchone():
             raise UserError("Receipt no longer exists.")
 

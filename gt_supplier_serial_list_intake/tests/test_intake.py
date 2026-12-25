@@ -2,6 +2,7 @@ from io import BytesIO
 from zipfile import ZipFile
 from unittest.mock import patch
 
+from openpyxl import load_workbook
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 
@@ -298,6 +299,34 @@ class TestIntake(IntakeCase):
     def test_shared_lot(self):
         self.stocked.company_id = False
         self.assertEqual(self.submit("IN").existing_stock_conflict_rows, 1)
+
+    def test_template_round_trip(self):
+        book = load_workbook(BytesIO(template("xlsx")))
+        sheet = book.active
+        self.assertEqual(sheet["B2"].number_format, "@")
+        sheet["A2"], sheet["B2"] = A, "000002"
+        stream = BytesIO()
+        book.save(stream)
+        self.ok(self.upload(stream.getvalue(), filename="template.xlsx"))
+        book.create_sheet("Other")
+        stream = BytesIO()
+        book.save(stream)
+        book.close()
+        self.reject(stream.getvalue(), "two.xlsx")
+
+    def test_foreign_product(self):
+        self.env["product.product"].create(dict(name="Foreign", company_id=self.company_b.id,
+                                                default_code="GT-F"))
+        self.assertEqual(self.submit(sku="GT-F").unknown_sku_rows, 1)
+
+    def test_standalone_actions(self):
+        result = self.submit()
+        with self.assertRaises(AccessError):
+            result.with_user(self.outsider).action_source()
+        with self.assertRaises(AccessError):
+            self.pick.with_user(self.foreign).action_gt_import()
+        with self.assertRaises(AccessError):
+            result.with_user(self.manager).write({"state": "cancelled"})
 
     def test_demo(self):
         pick = receipt(self.env, self.vendor, [(self.a, 100)])
