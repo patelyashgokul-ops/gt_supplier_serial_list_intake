@@ -21,7 +21,7 @@ class Evidence(models.AbstractModel):
     _check_company_auto = True
 
     company_id = fields.Many2one("res.company", required=True, index=True)
-    picking_id = fields.Many2one("stock.picking", required=True, index=True,
+    picking_id = fields.Many2one("stock.picking", string="Receipt", required=True, index=True,
                                  check_company=True, ondelete="restrict")
 
     @api.model
@@ -43,7 +43,7 @@ class Batch(models.Model):
         "Invalid revision status.")
 
     name = fields.Char(required=True)
-    partner_id = fields.Many2one("res.partner", check_company=True, required=True, ondelete="restrict")
+    partner_id = fields.Many2one("res.partner", string="Supplier", check_company=True, required=True, ondelete="restrict")
     purchase_reference = fields.Char()
     revision_number = fields.Integer(required=True)
     previous_batch_id = fields.Many2one("gt.supplier.serial.batch", check_company=True, ondelete="restrict")
@@ -72,10 +72,10 @@ class Batch(models.Model):
     existing_stock_conflict_rows = fields.Integer()
     duplicate_groups = fields.Integer()
     redundant_occurrences = fields.Integer()
-    expected_serial_qty = fields.Integer()
-    unique_supplier_serial_qty = fields.Integer()
-    supplier_declared_shortage_qty = fields.Integer()
-    supplier_declared_excess_qty = fields.Integer()
+    expected_serial_qty = fields.Integer("Expected units")
+    unique_supplier_serial_qty = fields.Integer("Unique declared")
+    supplier_declared_shortage_qty = fields.Integer("Supplier-declared shortage")
+    supplier_declared_excess_qty = fields.Integer("Supplier-declared excess")
     error_summary = fields.Text()
     line_ids = fields.One2many("gt.supplier.serial.line", "batch_id")
     detail_ids = fields.One2many("gt.supplier.serial.detail", "batch_id")
@@ -100,9 +100,20 @@ class Batch(models.Model):
         self.check_access("read")
         if not self.env.user.has_group("stock.group_stock_manager"):
             raise AccessError("An inventory manager is required.")
-        self.picking_id._gt_lock()
-        self.picking_id._gt_authorize()
-        self.with_context({}).sudo()._close("cancelled")
+        try:
+            with self.env.cr.savepoint():
+                self.picking_id._gt_lock()
+                self.picking_id._gt_authorize()
+                self.with_context({}).sudo()._close("cancelled")
+        except LockNotAvailable as exc:
+            raise UserError("Receipt intake is busy. Refresh and retry.") from exc
+
+    def action_source(self):
+        self.ensure_one()
+        self.check_access("read")
+        self.source_attachment_id.check_access("read")
+        return dict(type="ir.actions.act_url", target="download",
+                    url=f"/web/content/{self.source_attachment_id.id}?download=1")
 
     def action_lines(self):
         self.ensure_one()
@@ -187,8 +198,8 @@ class Line(models.Model):
 
     batch_id = fields.Many2one("gt.supplier.serial.batch", required=True, check_company=True, index=True, ondelete="cascade")
     source_row_number = fields.Integer()
-    raw_sku = fields.Text()
-    raw_serial_number = fields.Text()
+    raw_sku = fields.Text("Source SKU")
+    raw_serial_number = fields.Text("Source serial")
     normalized_sku = fields.Char(index=True)
     serial_number = fields.Char(index=True)
     product_id = fields.Many2one("product.product", check_company=True, index=True)
