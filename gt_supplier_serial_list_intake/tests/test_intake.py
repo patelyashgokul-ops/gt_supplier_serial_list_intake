@@ -1,10 +1,11 @@
 from io import BytesIO
 from zipfile import ZipFile
+from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 
-from ..services.files import MAX_BYTES, parse, template
+from ..services.files import MAX_BYTES, template
 from .common import IntakeCase, csv_file, receipt, xlsx_file
 
 A = "LAPTOP-001"
@@ -267,6 +268,36 @@ class TestIntake(IntakeCase):
             batch = self.upload(csv_file((A, f"L{i}") for i in range(size)))
             self.ok(batch)
             self.assertEqual(len(batch.line_ids), size)
+
+    def test_open_receipt(self):
+        other = receipt(self.env, self.vendor, [(self.a, 1)])
+        line = other.move_line_ids[:1]
+        if line:
+            line.lot_name = "OPEN"
+        else:
+            self.env["stock.move.line"].create(dict(move_id=other.move_ids.id, picking_id=other.id,
+                product_id=self.a.id, quantity=1, lot_name="OPEN", location_id=other.location_id.id,
+                location_dest_id=other.location_dest_id.id))
+        self.assertIn("open_receipt", self.submit("OPEN").line_ids.issue_codes)
+
+    def test_late_rollback(self):
+        original = self.submit()
+        with patch.object(type(self.env["gt.supplier.serial.line"]), "create", side_effect=UserError("late")):
+            with self.assertRaisesRegex(UserError, "late"):
+                self.submit("new")
+        self.assertEqual(self.pick.gt_batch_ids, original)
+        self.assertTrue(original.is_active_revision)
+
+    def test_multiple_issues(self):
+        result = self.upload(csv_file([("GT-Z", "one")] * 2 + [(A, "bad\t"), (A, "a" * 256)]))
+        self.assertEqual(result.invalid_rows, 4)
+        self.assertEqual(result.duplicate_rows, 2)
+        self.assertEqual(result.unknown_sku_rows, 2)
+        self.assertEqual(result.line_ids[0].issue_codes, "unknown_sku,duplicate")
+
+    def test_shared_lot(self):
+        self.stocked.company_id = False
+        self.assertEqual(self.submit("IN").existing_stock_conflict_rows, 1)
 
     def test_demo(self):
         pick = receipt(self.env, self.vendor, [(self.a, 100)])

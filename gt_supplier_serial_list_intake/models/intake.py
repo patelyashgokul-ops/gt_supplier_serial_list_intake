@@ -91,6 +91,8 @@ class Batch(models.Model):
         if not self.is_active_revision or state not in ("superseded", "cancelled"):
             raise UserError("Only an active intake can be closed.")
         self.write({"state": state, "is_active_revision": False})
+        # Release the partial unique index entry before inserting its replacement.
+        self.flush_recordset(["is_active_revision", "state"])
         self._event(state.capitalize())
 
     def action_cancel(self):

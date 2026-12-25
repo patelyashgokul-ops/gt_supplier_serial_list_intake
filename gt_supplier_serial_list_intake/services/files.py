@@ -143,7 +143,7 @@ def _xlsx(data):
                     if cell.data_type == "f":
                         raise UserError(f"Remove formulas from row {number}.")
                     value = cell.value
-                    if value is not None and not isinstance(value, str) or cell.data_type == "e":
+                    if (value is not None and not isinstance(value, str)) or cell.data_type == "e":
                         numeric.add(index)
                         value = raw.get(cell.coordinate, "")
                     values.append(value or "")
@@ -161,6 +161,7 @@ def parse(filename, data):
         raise UserError("Upload a CSV or XLSX file.")
     source = (_csv if kind == "csv" else _xlsx)(data)
     rows = []
+    expanded = 0
     try:
         _, header, _ = next(source)
         keys = [s.strip().lower() for s in header]
@@ -174,6 +175,9 @@ def parse(filename, data):
             if len(rows) >= MAX_ROWS:
                 raise UserError("Maximum 10,000 data rows.")
             sku, serial = (values[i] if i < len(values) else "" for i in columns)
+            expanded += len(sku) + len(serial)
+            if expanded > 6_000_000:
+                raise UserError("Expanded identifier data exceeds six million characters.")
             flags = [i in numeric for i in columns]
             rows.append((number, sku, serial, flags))
     except UserError:
