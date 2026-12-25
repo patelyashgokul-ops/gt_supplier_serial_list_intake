@@ -54,7 +54,7 @@ class IntakeCase(TransactionCase):
         cls.a, cls.b, cls.lot, cls.plain, cls.extra, cls.d1, cls.d2 = env["product.product"].create([
             dict(name=code, default_code=code, tracking=tracking, is_storable=True)
             for code, tracking in [("LAPTOP-001", "serial"), ("GT-B", "serial"), ("GT-L", "lot"),
-                                   ("GT-N", "none"), ("GT-X", "serial"), ("GT-D", "serial"), ("GT-D", "serial")]])
+                                   ("GT-N", False), ("GT-X", "serial"), ("GT-D", "serial"), ("GT-D", "serial")]])
         cls.pick = receipt(env, cls.vendor, [(cls.a, 1)])
         cls.multi = receipt(env, cls.vendor, [(cls.a, 1), (cls.b, 1)])
         cls.batch = env["gt.supplier.serial.batch"]
@@ -77,3 +77,4 @@ class IntakeCase(TransactionCase):
             self.env.cr.execute("SELECT * FROM " + model.replace(".", "_") + " ORDER BY id")
             result[model] = self.env.cr.fetchall()
         return result
+
