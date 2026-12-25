@@ -1,3 +1,4 @@
+from odoo.tools.binary import BinaryBytes
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -22,8 +23,8 @@ class SupplierImport(models.TransientModel):
                 raise UserError("File exceeds 5 MiB.")
 
     def _templates(self):
-        self.csv_template = template("csv")
-        self.xlsx_template = template("xlsx")
+        self.csv_template = BinaryBytes(template("csv"))
+        self.xlsx_template = BinaryBytes(template("xlsx"))
 
     def _download(self, kind):
         self.ensure_one()

@@ -3,6 +3,7 @@ import io
 
 from openpyxl import Workbook
 
+from odoo.tools.binary import BinaryBytes
 from odoo import Command, fields
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -64,7 +65,7 @@ class IntakeCase(TransactionCase):
 
     def upload(self, data, pick=None, filename="list.csv", user=None):
         wizard = self.env["gt.supplier.serial.import.wizard"].with_user(user or self.operator).create(
-            dict(picking_id=(pick or self.pick).id, file_data=data, filename=filename))
+            dict(picking_id=(pick or self.pick).id, file_data=BinaryBytes(data), filename=filename))
         return self.batch.browse(wizard.action_import()["res_id"])
 
     def submit(self, serial="001", sku="LAPTOP-001", **kwargs):

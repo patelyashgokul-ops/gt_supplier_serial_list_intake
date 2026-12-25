@@ -5,6 +5,7 @@ from time import perf_counter
 
 from psycopg2.errors import LockNotAvailable, UniqueViolation
 
+from odoo.tools.binary import BinaryBytes
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
@@ -164,7 +165,7 @@ class Batch(models.Model):
                 original_filename=filename, source_file_hash=hashlib.sha256(data).hexdigest(),
                 canonical_content_hash=canonical))
             batch.source_attachment_id = service.env["ir.attachment"].create(dict(
-                name=filename, raw=data, public=False, company_id=company,
+                name=filename, raw=BinaryBytes(data), public=False, company_id=company,
                 res_model=self._name, res_id=batch.id, mimetype="application/octet-stream"))
         scope["batch_id"] = batch.id
         for model, records in (("line", lines), ("detail", details)):
