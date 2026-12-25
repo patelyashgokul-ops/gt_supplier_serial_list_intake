@@ -1,0 +1,11 @@
+id,name,model_id,group_id/id,operation,domain
+access_intake_0,Intake batch,gt.supplier.serial.batch,stock.group_stock_user,r,
+company_intake_0,Company batch,gt.supplier.serial.batch,,crud,"[('company_id', 'in', company_ids)]"
+access_intake_1,Intake line,gt.supplier.serial.line,stock.group_stock_user,r,
+company_intake_1,Company line,gt.supplier.serial.line,,crud,"[('company_id', 'in', company_ids)]"
+access_intake_2,Intake detail,gt.supplier.serial.detail,stock.group_stock_user,r,
+company_intake_2,Company detail,gt.supplier.serial.detail,,crud,"[('company_id', 'in', company_ids)]"
+access_intake_3,Intake event,gt.supplier.serial.event,stock.group_stock_user,r,
+company_intake_3,Company event,gt.supplier.serial.event,,crud,"[('company_id', 'in', company_ids)]"
+access_intake_4,Intake import.wizard,gt.supplier.serial.import.wizard,stock.group_stock_user,crud,
+company_intake_4,Company import.wizard,gt.supplier.serial.import.wizard,,crud,"[('company_id', 'in', company_ids)]"

@@ -1,0 +1,199 @@
+<odoo>
+    <record id="view_receipt_intake" model="ir.ui.view">
+        <field name="name">stock.picking.supplier.intake</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form/header" position="inside">
+                <field name="gt_can_import" invisible="1" groups="stock.group_stock_user"/>
+                <button name="action_gt_import" type="object" string="Import Supplier List"
+                        groups="stock.group_stock_user" invisible="not gt_can_import"/>
+            </xpath>
+            <div name="button_box" position="inside">
+                <button name="action_gt_history" type="object" class="oe_stat_button" icon="fa-list"
+                        groups="stock.group_stock_user" invisible="not gt_revision_count">
+                    <field name="gt_revision_count" widget="statinfo" string="Supplier Serial Intake"/>
+                </button>
+            </div>
+            <xpath expr="//form/sheet" position="before">
+                <div class="alert alert-info mb-0" role="status" groups="stock.group_stock_user" invisible="not gt_summary">
+                    <field name="gt_summary"/> Supplier declaration only. Physical verification pending.
+                </div>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_wizard" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.wizard</field>
+        <field name="model">gt.supplier.serial.import.wizard</field>
+        <field name="arch" type="xml">
+        <form string="Import Supplier List">
+            <group>
+                <field name="picking_id" readonly="1"/>
+                <field name="company_id" readonly="1" groups="base.group_multi_company"/>
+                <field name="filename" invisible="1"/>
+                <field name="file_data" filename="filename" string="Supplier file"/>
+            </group>
+            <p>Use UTF-8 CSV or a single Supplier List worksheet with text identifiers. Maximum 5 MiB and 10,000 rows.</p>
+            <button name="action_csv" type="object" string="Download CSV template" class="btn-link"/>
+            <button name="action_xlsx" type="object" string="Download XLSX template" class="btn-link"/>
+            <footer>
+                <button name="action_import" type="object" class="btn-primary" string="Run Preflight"/>
+                <button special="cancel" string="Cancel"/>
+            </footer>
+        </form>
+        </field>
+    </record>
+    <record id="view_line_list" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.line_list</field>
+        <field name="model">gt.supplier.serial.line</field>
+        <field name="arch" type="xml">
+        <list create="0" edit="0" delete="0" decoration-danger="validation_status == 'invalid'">
+            <field name="source_row_number"/>
+            <field name="raw_sku"/>
+            <field name="raw_serial_number"/>
+            <field name="product_id"/>
+            <field name="validation_status"/>
+            <field name="error_message"/>
+        </list>
+        </field>
+    </record>
+    <record id="view_line_form" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.line_form</field>
+        <field name="model">gt.supplier.serial.line</field>
+        <field name="arch" type="xml">
+        <form create="0" delete="0" edit="0"><sheet><group>
+            <field name="source_row_number"/>
+            <field name="raw_sku"/>
+            <field name="raw_serial_number"/>
+            <field name="normalized_sku"/>
+            <field name="serial_number"/>
+            <field name="product_id"/>
+            <field name="existing_lot_id"/>
+            <field name="matched_move_ids" widget="many2many_tags"/>
+            <field name="validation_status"/>
+            <field name="issue_codes"/>
+            <field name="error_message"/>
+        </group></sheet></form>
+        </field>
+    </record>
+    <record id="view_line_search" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.line_search</field>
+        <field name="model">gt.supplier.serial.line</field>
+        <field name="arch" type="xml">
+        <search>
+            <field name="raw_sku"/>
+            <field name="raw_serial_number"/>
+            <field name="product_id"/>
+            <filter name="invalid" string="Invalid rows" domain="[('validation_status','=','invalid')]"/>
+            <filter name="duplicate" string="Duplicates" domain="[('is_duplicate','=',True)]"/>
+            <filter name="unknown" string="Unknown SKU" domain="[('is_unknown_sku','=',True)]"/>
+            <filter name="unexpected" string="Unexpected product" domain="[('is_unexpected_product','=',True)]"/>
+            <filter name="conflict" string="Existing stock conflict" domain="[('has_existing_stock_conflict','=',True)]"/>
+            <filter name="valid" string="Valid rows" domain="[('validation_status','=','valid')]"/>
+        </search>
+        </field>
+    </record>
+    <record id="view_batch_list" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.batch_list</field>
+        <field name="model">gt.supplier.serial.batch</field>
+        <field name="arch" type="xml">
+        <list create="0" edit="0" delete="0" decoration-warning="state == 'preflight_exception'" decoration-success="state == 'preflight_ok'">
+            <field name="picking_id"/>
+            <field name="partner_id"/>
+            <field name="revision_number"/>
+            <field name="imported_at"/>
+            <field name="total_rows"/>
+            <field name="expected_serial_qty"/>
+            <field name="unique_supplier_serial_qty"/>
+            <field name="invalid_rows"/>
+            <field name="state"/>
+        </list>
+        </field>
+    </record>
+    <record id="view_batch_form" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.batch_form</field>
+        <field name="model">gt.supplier.serial.batch</field>
+        <field name="arch" type="xml">
+        <form create="0" delete="0" edit="0">
+            <header>
+                <button name="action_lines" type="object" string="Review Rows" class="btn-primary"/>
+                <button name="action_cancel" type="object" string="Cancel Revision" groups="stock.group_stock_manager"
+                        invisible="not is_active_revision" confirm="Cancel this active declaration? History will remain available."/>
+                <field name="state" widget="statusbar"/>
+            </header>
+            <sheet>
+                <h1><field name="name"/></h1>
+                <field name="is_active_revision" invisible="1"/>
+                <p>Supplier declaration only. Physical verification pending.</p>
+                <field name="error_summary" class="fw-bold"/>
+                <group>
+                    <group><field name="picking_id"/>
+            <field name="partner_id"/>
+            <field name="company_id"/>
+            <field name="purchase_reference"/>
+            <field name="revision_number"/>
+            <field name="previous_batch_id"/></group>
+                    <group><field name="total_rows"/>
+            <field name="expected_serial_qty"/>
+            <field name="unique_supplier_serial_qty"/>
+            <field name="supplier_declared_shortage_qty"/>
+            <field name="supplier_declared_excess_qty"/>
+            <field name="invalid_rows"/></group>
+                </group>
+                <notebook>
+                    <page string="Products"><field name="detail_ids"><list>
+                        <field name="product_id"/>
+            <field name="expected"/>
+            <field name="supplied"/>
+            <field name="unique_qty"/>
+            <field name="eligible"/>
+            <field name="invalid"/>
+            <field name="shortage"/>
+            <field name="excess"/>
+                    </list></field></page>
+                    <page string="Imported rows"><field name="line_ids"><list create="0" edit="0" delete="0" decoration-danger="validation_status == 'invalid'">
+            <field name="source_row_number"/>
+            <field name="raw_sku"/>
+            <field name="raw_serial_number"/>
+            <field name="product_id"/>
+            <field name="validation_status"/>
+            <field name="error_message"/>
+        </list></field></page>
+                    <page string="Findings"><group><field name="valid_rows"/>
+            <field name="duplicate_groups"/>
+            <field name="duplicate_rows"/>
+            <field name="redundant_occurrences"/>
+            <field name="unknown_sku_rows"/>
+            <field name="ambiguous_sku_rows"/>
+            <field name="unexpected_product_rows"/>
+            <field name="non_serial_product_rows"/>
+            <field name="existing_stock_conflict_rows"/></group></page>
+                    <page string="Evidence"><group>
+                        <field name="original_filename"/>
+            <field name="source_attachment_id"/>
+            <field name="imported_by_id"/>
+            <field name="imported_at"/>
+            <field name="checked_by_id"/>
+            <field name="checked_at"/>
+            <field name="source_file_hash"/>
+            <field name="canonical_content_hash"/>
+                    </group><field name="audit_ids"><list><field name="create_date"/>
+            <field name="actor_id"/>
+            <field name="message"/></list></field></page>
+                    <page string="Revisions"><field name="revision_ids"><list create="0" edit="0" delete="0" decoration-warning="state == 'preflight_exception'" decoration-success="state == 'preflight_ok'">
+            <field name="picking_id"/>
+            <field name="partner_id"/>
+            <field name="revision_number"/>
+            <field name="imported_at"/>
+            <field name="total_rows"/>
+            <field name="expected_serial_qty"/>
+            <field name="unique_supplier_serial_qty"/>
+            <field name="invalid_rows"/>
+            <field name="state"/>
+        </list></field></page>
+                </notebook>
+            </sheet>
+        </form>
+        </field>
+    </record>
+</odoo>
