@@ -310,7 +310,7 @@ class TestReview(IntakeCase):
         for op, dest, product in [(warehouse.int_type_id, shelf, self.plain),
                                   (warehouse.out_type_id, customer, self.plain),
                                   (warehouse.out_type_id, p.location_id, self.a)]:
-            vals = dict(name=product.name, product_id=product.id, product_uom_qty=1,
+            vals = dict(product_id=product.id, product_uom_qty=1,
                         uom_id=product.uom_id.id, location_id=stock.id, location_dest_id=dest.id)
             if product == self.a:
                 vals.update(origin_returned_move_id=p.move_ids.id, purchase_line_id=p.move_ids.purchase_line_id.id)
