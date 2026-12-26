@@ -1,0 +1,85 @@
+<odoo>
+    <record id="operation_policy" model="ir.ui.view">
+        <field name="name">stock.picking.type.supplier.policy</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form"/>
+        <field name="arch" type="xml">
+            <field name="create_backorder" position="after">
+                <field name="gt_require_supplier_serial_verification" invisible="code != 'incoming'"
+                       groups="stock.group_stock_manager"/>
+            </field>
+        </field>
+    </record>
+    <record id="review_list" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.reconciliation.list</field>
+        <field name="model">gt.supplier.serial.reconciliation</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="status == 'exception'"
+                  decoration-muted="status == 'invalid'" decoration-warning="status == 'approval'">
+                <field name="batch_id"/><field name="create_date"/><field name="create_uid"/>
+                <field name="expected"/><field name="declared"/><field name="physical"/>
+                <field name="shortage"/><field name="excess"/><field name="status"/><field name="approved_by_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="review_search" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.reconciliation.search</field>
+        <field name="model">gt.supplier.serial.reconciliation</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="batch_id"/><field name="approved_by_id"/>
+                <filter name="blocking" string="Blocking issues" domain="[('blocking_count','>',0)]"/>
+                <filter name="pending" string="Awaiting approval" domain="[('status','=','approval')]"/>
+                <filter name="completed" string="Completed" domain="[('status','=','completed')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="review_form" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.reconciliation.form</field>
+        <field name="model">gt.supplier.serial.reconciliation</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0"><sheet>
+                <h2><field name="batch_id"/> <field name="status" widget="badge"
+                    decoration-success="status in ('completed','approved','verified')"
+                    decoration-warning="status == 'approval'" decoration-danger="status == 'exception'"/></h2>
+                <field name="invalidation" invisible="not invalidation"/>
+                <group>
+                    <group><field name="expected"/><field name="declared"/><field name="physical"/>
+                        <field name="matched"/><field name="missing"/><field name="unexpected"/></group>
+                    <group><field name="duplicates"/><field name="blocking_count"/>
+                        <field name="shortage"/><field name="excess"/>
+                        <field name="declared_shortage"/><field name="declared_excess"/></group>
+                </group>
+                <notebook>
+                    <page string="Products and issues">
+                        <field name="product_report"/>
+                        <separator string="Blocking discrepancies" invisible="not blocking_count"/>
+                        <field name="discrepancies" class="text-danger"/>
+                    </page>
+                    <page string="Serial results"><field name="serial_report"/></page>
+                    <page string="Approval and receipt"><group>
+                        <field name="picking_id"/><field name="create_uid"/><field name="create_date"/>
+                        <field name="approved_by_id"/><field name="approved_at"/><field name="reason"/>
+                        <field name="invalidated_at"/><field name="completed_by_id"/>
+                        <field name="completed_at"/><field name="outcome"/>
+                        <field name="fingerprint"/><field name="approval_fingerprint"/>
+                    </group></page>
+                </notebook>
+            </sheet></form>
+        </field>
+    </record>
+    <record id="approval_form" model="ir.ui.view">
+        <field name="name">gt.supplier.serial.shortage.approval.wizard.form</field>
+        <field name="model">gt.supplier.serial.shortage.approval.wizard</field>
+        <field name="arch" type="xml">
+            <form><group>
+                <field name="review_id" readonly="1" force_save="1"/>
+                <field name="picking_id"/><field name="expected"/><field name="physical"/>
+                <field name="shortage"/><field name="reason" placeholder="Explain the missing units"/>
+            </group><footer>
+                <button name="action_approve" type="object" class="btn-primary" string="Approve Shortage"/>
+                <button special="cancel" string="Cancel"/>
+            </footer></form>
+        </field>
+    </record>
+</odoo>

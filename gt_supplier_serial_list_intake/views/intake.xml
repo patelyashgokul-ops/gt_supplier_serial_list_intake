@@ -9,7 +9,16 @@
                 <button name="action_gt_import" type="object" string="Import Supplier List"
                         groups="stock.group_stock_user" invisible="not gt_can_import"/>
             </xpath>
+            <xpath expr="//form/header" position="inside">
+                <button name="action_gt_reconcile" type="object" string="Reconcile Serials"
+                        confirm="I physically checked the picked serial operations and quantities. Unpicked lines will be excluded."
+                        groups="stock.group_stock_user" invisible="not gt_can_import or not gt_revision_count"/>
+                <button name="action_gt_approve" type="object" string="Approve Shortage"
+                        groups="stock.group_stock_manager" invisible="gt_status != 'approval' or not gt_can_import"/>
+            </xpath>
             <div name="button_box" position="inside">
+                <button type="object" class="oe_stat_button" icon="fa-check-square-o" name="action_gt_reviews"
+                        groups="stock.group_stock_user" invisible="not gt_revision_count" string="Reconciliation History"/>
                 <button name="action_gt_history" type="object" class="oe_stat_button" icon="fa-list"
                         groups="stock.group_stock_user" invisible="not gt_revision_count">
                     <field name="gt_revision_count" widget="statinfo" string="Supplier Serial Intake"/>
@@ -17,7 +26,11 @@
             </div>
             <xpath expr="//form/sheet" position="before">
                 <div class="alert alert-info mb-0" role="status" groups="stock.group_stock_user" invisible="not gt_summary">
-                    <field name="gt_summary"/> Supplier declaration only. Physical verification pending.
+                    <field name="gt_summary"/>
+                </div>
+                <div class="alert alert-secondary mb-0" role="status" groups="stock.group_stock_user" invisible="not gt_status">
+                    <strong>Serial Verification </strong><field name="gt_status" widget="badge"/>
+                    <div><field name="gt_totals"/></div>
                 </div>
             </xpath>
         </field>
@@ -124,7 +137,7 @@
             <sheet>
                 <h1><field name="name"/></h1>
                 <field name="is_active_revision" invisible="1"/>
-                <p>Supplier declaration only. Physical verification pending.</p>
+                <p>File checks cover supplier declarations. Review physical verification on the receipt.</p>
                 <field name="error_summary" class="fw-bold"/>
                 <group>
                     <group><field name="picking_id"/>
@@ -197,3 +210,4 @@
         </field>
     </record>
 </odoo>
+
