@@ -2,6 +2,7 @@
 from collections import Counter
 from contextvars import ContextVar
 from hashlib import sha256
+from math import isclose
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
@@ -155,17 +156,27 @@ class ReceiptGuard(models.Model):
         if self.state != "done" or errors or counts != authorized or not self.move_ids.filtered(
                 lambda m: m.state == "done" and m.quantity > 0):
             raise UserError("Completed receipt differs from the confirmed operations. Stock changes rolled back.")
+        remaining = Counter()
         for bo in backorders:
-            if bo._gt_candidates():
+            pending = bo._gt_candidates()
+            if pending:
                 bo._gt_mark()
-        if review.shortage and not backorders and not self.env.context.get("cancel_backorder"):
-            raise UserError("Expected a native backorder for unreceived serial units.")
+            for move in pending:
+                product = move.product_id
+                remaining[product.id] += move.uom_id._compute_quantity(
+                    move.product_uom_qty, product.uom_id, round=False)
+        expected = {} if self.env.context.get("cancel_backorder") else {
+            v["product"]: v["shortage"] for v in review.evidence["products"]}
+        if any(not isclose(remaining[pid], expected.get(pid, 0), abs_tol=1e-8, rel_tol=0)
+               for pid in set(expected) | set(remaining)):
+            raise UserError("Native backorder demand differs from the serial shortage. Check quantities by move.")
         outcome = "Backorder " + ", ".join(backorders.mapped("name")) if backorders else (
             "Remaining demand cancelled" if self.env.context.get("cancel_backorder") and review.shortage
             else "Received in full")
         review = review.sudo()
         review.write(dict(status="completed", completed_at=fields.Datetime.now(), completed_by_id=self.env.uid,
-                          completion=dict(operations=ops, backorders=backorders.ids), outcome=outcome))
+                          completion=dict(operations=ops, backorders=backorders.ids,
+                                          remaining=dict(remaining)), outcome=outcome))
         review.batch_id.write(dict(state="completed", is_active_revision=False))
         review.batch_id._event("Receipt completed. " + outcome)
 
@@ -183,8 +194,19 @@ class MoveGuard(models.Model):
     def create(self, vals_list):
         moves = super().create(vals_list)
         moves.picking_id._gt_changed("Move added")
-        moves.filtered(lambda m: m.state == "done").picking_id._gt_reject_direct()
+        moves._gt_check_done_scope()
         return moves
+
+    def _gt_check_done_scope(self):
+        for move in self.filtered(lambda m: m.state == "done" and m.picking_id):
+            p = move.picking_id
+            if p.id in _finishing.get():
+                continue
+            p._gt_reject_direct()
+            if (move.purchase_line_id and move.product_id.tracking == "serial"
+                    and move.location_id.usage == "supplier" and move.location_dest_id.usage == "internal"
+                    and p.picking_type_id.gt_require_supplier_serial_verification):
+                raise UserError("Complete serial purchase moves through the receipt.")
 
     def write(self, vals):
         if MOVE_FIELDS.intersection(vals):
@@ -194,7 +216,10 @@ class MoveGuard(models.Model):
                 picks._gt_reject_direct()
             if "picking_id" in vals:
                 self.env["stock.picking"].browse(vals["picking_id"])._gt_changed("Move added")
-        return super().write(vals)
+        result = super().write(vals)
+        if {"state", "picking_id", "purchase_line_id"} & vals.keys():
+            self._gt_check_done_scope()
+        return result
 
     def unlink(self):
         self.picking_id._gt_changed("Move removed")
@@ -211,7 +236,7 @@ class LineGuard(models.Model):
     def _gt_line_change(self):
         picks = self.picking_id | self.move_id.picking_id
         picks._gt_changed("Detailed operations changed")
-        self.filtered(lambda l: l.move_id.state == "done").move_id.picking_id._gt_reject_direct()
+        self.move_id._gt_check_done_scope()
         self._gt_coordinate()
 
     def _gt_coordinate(self):

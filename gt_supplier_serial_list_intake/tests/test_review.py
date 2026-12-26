@@ -339,6 +339,39 @@ class TestReview(IntakeCase):
         self.pick.button_validate()
         self.assertEqual(line.lot_id, self.empty)
 
+    def test_configured_purchase(self):
+        operation = self.pick.picking_type_id
+        operation.with_user(self.manager).gt_require_supplier_serial_verification = True
+        p = receipt(self.env, self.vendor, [(self.a, 1), (self.plain, 1)])
+        self.assertTrue(p._gt_protected())
+        with self.assertRaises(UserError):
+            p.button_validate()
+        self.submit(pick=p)
+        self.observe(p._gt_moves(), ["001"])
+        (p.move_ids - p._gt_moves()).picked = True
+        r = self.review(p)
+        p.button_validate()
+        self.assertEqual(r.status, "completed")
+        self.assertEqual(sum(p.move_ids.purchase_line_id.mapped("qty_received")), 2)
+        plain = receipt(self.env, self.vendor, [(self.plain, 1)])
+        self.assertFalse(plain._gt_protected())
+        plain.move_ids.picked = True
+        plain.button_validate()
+        self.assertEqual(plain.state, "done")
+
+    def test_full_product_shortage(self):
+        p = receipt(self.env, self.vendor, [(self.a, 1), (self.plain, 1)])
+        self.submit(pick=p)
+        p._gt_moves().move_line_ids.unlink()
+        (p.move_ids - p._gt_moves()).picked = True
+        r = self.review(p)
+        self.assertEqual((r.physical, r.shortage), (0, 1))
+        self.approve(r)
+        p.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(r.status, "completed")
+        self.assertEqual(p.backorder_ids.move_ids.product_id, self.a)
+        self.assertTrue(p.backorder_ids.gt_required)
+
     def test_scale(self):
         for n in (100, 1000, 5000):
             p = receipt(self.env, self.vendor, [(self.a, n)])
