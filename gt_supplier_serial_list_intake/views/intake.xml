@@ -31,6 +31,9 @@
                 <div class="alert alert-secondary mb-0" role="status" groups="stock.group_stock_user" invisible="not gt_status">
                     <strong>Serial Verification </strong><field name="gt_status" widget="badge"/>
                     <div><field name="gt_totals"/></div>
+                    <div invisible="not gt_can_import or gt_status not in ('required', 'exception')">
+                        Check Detailed Operations. In Operations, enable the Picked column and mark only received units.
+                    </div>
                 </div>
             </xpath>
         </field>

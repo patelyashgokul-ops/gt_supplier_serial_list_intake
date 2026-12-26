@@ -115,8 +115,11 @@ class Receipt(models.Model):
         batch = self.gt_batch_ids.filtered("is_active_revision")
         if not batch:
             raise UserError("Supplier serial verification is required. Import a supplier list first.")
-        if moves != self._gt_candidates() or set(moves.ids) != set(self.sudo()._gt_candidates().ids):
+        unrestricted = self.sudo()._gt_candidates()
+        if (moves != self._gt_candidates() or set(moves.ids) != set(unrestricted.ids)
+                or set(moves.move_line_ids.ids) != set(unrestricted.move_line_ids.ids)):
             raise UserError("Check purchase products, supplier, permissions and receipt locations.")
+        batch.line_ids.fetch(["product_id", "serial_number"])
         self._gt_serial_lock((line.product_id.id, line.serial_number) for line in batch.line_ids
                              if line.product_id and line.serial_number)
         return batch, moves
@@ -126,6 +129,7 @@ class Receipt(models.Model):
 
     def action_gt_reconcile(self):
         start = perf_counter()
+        queries = self.env.cr.sql_log_count
         self = self._gt_clean()
         batch, moves = self._gt_current()
         timings = {}
@@ -140,7 +144,8 @@ class Receipt(models.Model):
             service.write(dict(state=review.status, current_review_id=review.id))
             service._event(dict(STATES)[review.status] + f" · {review.blocking_count} blocking issues")
         timings.update(snapshot=perf_counter()-t, overall=perf_counter()-start)
-        _logger.info("Reconciliation expected=%d seconds=%s", review.expected,
+        _logger.info("Reconciliation expected=%d queries=%d seconds=%s", review.expected,
+                     self.env.cr.sql_log_count - queries,
                      {k: round(v, 4) for k, v in timings.items()})
         return dict(type="ir.actions.act_window", res_model=REVIEW, view_mode="form",
                     res_id=review.id, name="Serial Verification")

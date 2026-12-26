@@ -14,7 +14,12 @@ from .preflight import evaluate, inventory
 def physical(moves, completed=False):
     operations, errors = [], defaultdict(set)
     seen = Counter()
-    for line in moves.move_line_ids.sorted("id"):
+    lines = moves.move_line_ids
+    lines.fetch(["move_id", "product_id", "lot_id", "lot_name", "uom_id", "quantity",
+                 "quantity_product_uom", "picked", "location_id", "location_dest_id",
+                 "owner_id", "picking_id"])
+    lines.lot_id.fetch(["name", "company_id", "product_id"])
+    for line in lines.sorted("id"):
         move, product, lot = line.move_id, line.product_id, line.lot_id
         serial = lot.name if lot else line.lot_name
         qty = line.uom_id._compute_quantity(line.quantity, product.uom_id, round=False)
@@ -104,6 +109,9 @@ def prepare(pick, batch, moves, timings):
                             "Missing" if serial in d else "Unexpected"])
     summary["duplicates"] = sum(n-1 for n in counts.values())
     issues = [[p, s, sorted(v)] for (p, s), v in sorted(problems.items())]
+    if not any(m.picked and m.quantity > 0 for m in pick.move_ids if m.state not in ("cancel", "done")):
+        problems[False, ""].add("no_picked_quantity")
+        issues.append([False, "", ["no_picked_quantity"]])
     status = "exception" if issues else "approval" if summary["shortage"] else "verified"
     timings["matching"] = perf_counter() - t
     t = perf_counter()

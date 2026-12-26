@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+from odoo import Command
+from odoo.tests.common import new_test_user
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 
@@ -270,6 +272,72 @@ class TestReview(IntakeCase):
             self.assertEqual(r.status, "verified")
             self.assertFalse(line.lot_id)
             self.assertNotEqual(p.state, "done")
+
+    def test_cross_company_manager(self):
+        p, line, r = self.ready(2)
+        other = new_test_user(self.env, "gtmanagerother", "stock.group_stock_manager",
+                              company_id=self.company_b.id, company_ids=[Command.set(self.company_b.ids)])
+        with self.assertRaises(AccessError):
+            self.approve(r, user=other)
+        with self.assertRaises(AccessError):
+            p.with_user(other).action_gt_approve()
+        second = self.multi
+        self.submit("second", pick=second)
+        with self.assertRaises(UserError):
+            second.with_user(self.manager)._gt_verify(r)
+        self.assertFalse(r.approved_by_id)
+
+    def test_post_completion_mismatch(self):
+        p, line, r = self.ready()
+        with patch("odoo.addons.gt_supplier_serial_list_intake.models.guard.physical",
+                   return_value=([], {}, {})):
+            with self.assertRaisesRegex(UserError, "differs"):
+                p._action_done()
+        self.assertFalse(line.lot_id)
+        self.assertEqual(r.status, "verified")
+        self.assertEqual(p.move_ids.purchase_line_id.qty_received, 0)
+        self.assertFalse(self.env["stock.lot"].search([("product_id", "=", self.a.id), ("name", "=", "001")]))
+
+    def test_native_transfers(self):
+        p, line, review = self.ready()
+        p.button_validate()
+        original = review.completion
+        warehouse = p.picking_type_id.warehouse_id
+        stock = p.location_dest_id
+        customer = self.env.ref("stock.stock_location_customers")
+        shelf = self.env["stock.location"].create(dict(name="Shelf", location_id=stock.id))
+        self.env["stock.quant"]._update_available_quantity(self.plain, stock, 2)
+        for op, dest, product in [(warehouse.int_type_id, shelf, self.plain),
+                                  (warehouse.out_type_id, customer, self.plain),
+                                  (warehouse.out_type_id, p.location_id, self.a)]:
+            vals = dict(name=product.name, product_id=product.id, product_uom_qty=1,
+                        uom_id=product.uom_id.id, location_id=stock.id, location_dest_id=dest.id)
+            if product == self.a:
+                vals.update(origin_returned_move_id=p.move_ids.id, purchase_line_id=p.move_ids.purchase_line_id.id)
+            transfer = self.env["stock.picking"].create(dict(
+                picking_type_id=op.id, location_id=stock.id, location_dest_id=dest.id,
+                move_ids=[Command.create(vals)]))
+            transfer.action_confirm()
+            transfer.action_assign()
+            self.assertEqual(transfer.move_ids.quantity, 1)
+            if product == self.a:
+                transfer.move_line_ids.lot_id = line.lot_id
+            transfer.move_ids.picked = True
+            transfer.button_validate()
+            self.assertEqual(transfer.state, "done")
+            self.assertEqual(review.completion, original)
+            self.assertEqual(review.status, "completed")
+
+    def test_empty_master_and_wrong_product(self):
+        self.submit("EMPTY")
+        line = self.observe(self.pick.move_ids, ["EMPTY"])
+        wrong = self.env["stock.lot"].create(dict(name="wrong", product_id=self.b.id))
+        with self.assertRaises(UserError):
+            line.lot_id = wrong
+        line.lot_id = self.empty
+        self.assertEqual(self.review(self.pick).status, "verified")
+        self.pick.button_validate()
+        self.assertEqual(line.lot_id, self.empty)
 
     def test_scale(self):
         for n in (100, 1000, 5000):

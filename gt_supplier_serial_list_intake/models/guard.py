@@ -132,6 +132,8 @@ class ReceiptGuard(models.Model):
         return super().button_validate()
 
     def _action_done(self):
+        if not any(p.gt_required or p.picking_type_id.code == "incoming" for p in self):
+            return super()._action_done()
         with self.env.cr.savepoint():
             reviews = self._gt_checks()
             before = {pid: self.browse(pid).backorder_ids for pid in reviews}
@@ -156,6 +158,8 @@ class ReceiptGuard(models.Model):
         for bo in backorders:
             if bo._gt_candidates():
                 bo._gt_mark()
+        if review.shortage and not backorders and not self.env.context.get("cancel_backorder"):
+            raise UserError("Expected a native backorder for unreceived serial units.")
         outcome = "Backorder " + ", ".join(backorders.mapped("name")) if backorders else (
             "Remaining demand cancelled" if self.env.context.get("cancel_backorder") and review.shortage
             else "Received in full")
