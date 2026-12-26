@@ -9,3 +9,7 @@ access_intake_3,Intake event,gt.supplier.serial.event,stock.group_stock_user,r,
 company_intake_3,Company event,gt.supplier.serial.event,,crud,"[('company_id', 'in', company_ids)]"
 access_intake_4,Intake import.wizard,gt.supplier.serial.import.wizard,stock.group_stock_user,crud,
 company_intake_4,Company import.wizard,gt.supplier.serial.import.wizard,,crud,"[('company_id', 'in', company_ids)]"
+access_review,Serial review,gt.supplier.serial.reconciliation,stock.group_stock_user,r,
+company_review,Review company,gt.supplier.serial.reconciliation,,crud,"[('company_id','in',company_ids)]"
+access_approval,Shortage approval,gt.supplier.serial.shortage.approval.wizard,stock.group_stock_manager,crud,
+company_approval,Approval company,gt.supplier.serial.shortage.approval.wizard,,crud,"[('company_id','in',company_ids)]"

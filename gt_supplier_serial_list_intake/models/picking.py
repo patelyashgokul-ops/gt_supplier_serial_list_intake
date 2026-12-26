@@ -41,6 +41,10 @@ class Picking(models.Model):
         if not self.env.cr.fetchone():
             raise UserError("Receipt no longer exists.")
 
+        # Publish a new row version even when only child rows changed.
+        self.env.cr.execute("UPDATE stock_picking SET gt_required=gt_required WHERE id=%s", [self.id])
+        self.env.cr.execute("SELECT id FROM stock_picking_type WHERE id=%s FOR SHARE", [self.picking_type_id.id])
+
     @api.depends("state", "partner_id", "move_ids.product_id", "move_ids.state",
                  "gt_batch_ids.state", "gt_batch_ids.error_summary")
     def _compute_gt_intake(self):
@@ -65,3 +69,4 @@ class Picking(models.Model):
         return dict(type="ir.actions.act_window", name="Supplier Serial Intake",
                     res_model="gt.supplier.serial.batch", view_mode="list,form",
                     domain=[("picking_id", "=", self.id)])
+

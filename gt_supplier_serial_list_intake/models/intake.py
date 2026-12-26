@@ -39,7 +39,7 @@ class Batch(models.Model):
     _revision = models.Constraint("UNIQUE(picking_id, revision_number)", "Revision already used.")
     _one_active = models.UniqueIndex("(picking_id) WHERE is_active_revision", "Active intake exists.")
     _active_state = models.Constraint(
-        "CHECK (is_active_revision = (state IN ('preflight_ok','preflight_exception')))",
+        "CHECK (is_active_revision = (state IN ('preflight_ok','preflight_exception','required','exception','approval','verified','approved')))",
         "Invalid revision status.")
 
     name = fields.Char(required=True)
@@ -50,7 +50,7 @@ class Batch(models.Model):
     state = fields.Selection([
         ("draft", "Draft"), ("imported", "Imported"), ("preflight_ok", "Preflight OK"),
         ("preflight_exception", "Preflight exception"), ("superseded", "Superseded"),
-        ("cancelled", "Cancelled")], required=True)
+        ("cancelled", "Cancelled"), ("required", "Reconciliation required"), ("exception", "Reconciliation exception"), ("approval", "Shortage approval required"), ("approved", "Shortage approved"), ("verified", "Verified"), ("completed", "Completed")], required=True)
     is_active_revision = fields.Boolean()
     original_filename = fields.Char(required=True)
     source_attachment_id = fields.Many2one("ir.attachment", ondelete="restrict", check_company=True)
@@ -90,6 +90,7 @@ class Batch(models.Model):
     def _close(self, state):
         if not self.is_active_revision or state not in ("superseded", "cancelled"):
             raise UserError("Only an active intake can be closed.")
+        self._invalidate_review(state.capitalize())
         self.write({"state": state, "is_active_revision": False})
         # Release the partial unique index entry before inserting its replacement.
         self.flush_recordset(["is_active_revision", "state"])
@@ -132,6 +133,7 @@ class Batch(models.Model):
         try:
             with self.env.cr.savepoint():
                 picking._gt_lock()
+                picking._gt_mark()
                 batch = self._activate(picking, moves, filename, data, rows, canonical, timings)
         except (UniqueViolation, LockNotAvailable) as exc:
             raise UserError("Receipt intake changed concurrently. Refresh and retry.") from exc
@@ -163,6 +165,7 @@ class Batch(models.Model):
                 batch._event("Rechecked without changes")
                 return batch
             # Original findings remain in the immutable event snapshot.
+            batch._invalidate_review("Preflight changed")
             batch.line_ids.unlink()
             batch.detail_ids.unlink()
             batch.write(dict(result, result_hash=digest))
@@ -244,3 +247,4 @@ class Event(models.Model):
     actor_id = fields.Many2one("res.users", required=True, ondelete="restrict")
     message = fields.Char()
     snapshot = fields.Text()
+
